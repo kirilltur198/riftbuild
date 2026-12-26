@@ -1,5 +1,6 @@
 """Reassemble RiftBuild from editable sources and embedded Data Dragon assets."""
 import argparse
+import base64
 import json
 import re
 from pathlib import Path
@@ -9,6 +10,9 @@ src = root / 'src'
 page = root / 'index.html'
 old = page.read_text(encoding='utf-8')
 template = (src / 'app.html').read_text(encoding='utf-8')
+template = template.replace('/*CSS*/', (src / 'app.css').read_text(encoding='utf-8'))
+template = template.replace('SPECTRALFONT', base64.b64encode((src / 'spectral.woff2').read_bytes()).decode())
+template = template.replace('SPECTRALLICENSE', (src / 'spectral-license').read_text(encoding='utf-8'))
 fonts = re.findall(r'font/ttf;base64,([A-Za-z0-9+/=]+)', old)
 assert len(fonts) == 3, 'Expected three embedded fonts'
 for index, font in enumerate(fonts, 1):
