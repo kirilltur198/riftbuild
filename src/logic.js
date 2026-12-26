@@ -152,5 +152,5 @@ function plan(me,role,foes){
    const late=tank?[6665,3083,2504,2502,3143,3065,3742,2525]:ench?[3107,6616,2065,6621,3190,3222,3504,6617]:ap?[3089,3135,3157,3102,4645,4629,6653,4633]:adc?[3026,3072,3139,3091,6672,3153,6333]:[3026,3814,3161,6610,6333,3072,6697]
    late.forEach(buy)
  }
- return {ids:purchases,t,tank}
+ return {ids:purchases,t,tank,type}
 }

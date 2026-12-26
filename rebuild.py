@@ -39,6 +39,10 @@ if args.data_dir:
                 and item.get('inStore', True)):
             del catalog[key]
             continue
+        # Keep recipe prices separate from finished-item prices and the shop list.
+        parts = [riot_items[i] for i in dict.fromkeys(item.get('from', []))
+                 if riot_items[i]['gold']['purchasable'] and riot_items[i]['maps'].get('11')]
+        catalog[key]['parts'] = [[part['name'], part['gold']['total']] for part in parts]
         stats = item['stats']
         catalog[key].update(name=item['name'], price=item['gold']['total'], defense=[
             stats.get(field, 0) for field in ('FlatHPPoolMod', 'FlatArmorMod', 'FlatSpellBlockMod')])
@@ -50,7 +54,7 @@ if args.data_dir:
     logic = re.sub(r'const shop = new Set\(\[[0-9,]*\]\)', f'const shop = new Set([{allow}])', logic)
 
 approved = set(re.search(r'const shop = new Set\(\[([0-9,]+)\]\)', logic)[1].split(','))
-if approved != set(catalog) or any('defense' not in x for x in catalog.values()):
+if approved != set(catalog) or any('defense' not in x or 'parts' not in x for x in catalog.values()):
     raise ValueError('Embedded catalog differs from the verified shop. Run with --data-dir.')
 items = json.dumps(catalog, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 seen = set()
@@ -66,6 +70,6 @@ data = json.dumps(champs, ensure_ascii=False, separators=(',', ':')).replace('<'
 template = template.replace('/*ASSETS*/', f'const C={data}, I={items};')
 if args.data_dir:
     logic_file.write_text(logic, encoding='utf-8')
-for part in ['logic', 'defense', 'ui']:
+for part in ['logic', 'styles', 'ui']:
     template = template.replace('/*' + part.upper() + '*/', (src / (part + '.js')).read_text(encoding='utf-8'))
 page.write_text(template, encoding='utf-8')

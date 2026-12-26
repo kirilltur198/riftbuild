@@ -26,11 +26,11 @@ const icon=id=>'<img alt="" src="data:image/png;base64,'+I[id].icon+'">'
 const avatar=k=>'<img class="thumb" alt="" src="data:image/webp;base64,'+C[k].avatar+'">'
 const names=ks=>ks.map(x=>C[x].name).join(', ')
 const sample=()=>words('Ahri Aatrox LeeSin Syndra Jinx Thresh')
-let picks=sample(),role='M',result,toastTimer,book=[]
+let picks=sample(),role='M',styleKey='auto',result,toastTimer,book=[]
 const db='riftbuild16.24.1'
-function valid(x){return x&&Object.hasOwn(roles,x.role)&&Array.isArray(x.picks)&&x.picks.length===6&&x.picks.every(k=>Object.hasOwn(C,k))&&new Set(x.picks).size===6}
+function valid(x){return x&&['auto','attack','sustain'].includes(x.style??'auto')&&Object.hasOwn(roles,x.role)&&Array.isArray(x.picks)&&x.picks.length===6&&x.picks.every(k=>Object.hasOwn(C,k))&&new Set(x.picks).size===6}
 try{book=JSON.parse(localStorage.getItem(db)||'[]').filter(valid)}catch{}
-const same=x=>x.role===role&&x.picks.join()===picks.join()
+const same=x=>(x.style??'auto')===styleKey&&x.role===role&&x.picks.join()===picks.join()
 function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2700)}
 function persist(){try{localStorage.setItem(db,JSON.stringify(book));return true}catch{return false}}
 const modal=$('modal'),content=$('content')
@@ -51,92 +51,51 @@ function card(k,i){
  else inner+='<label class="role">'+ico(role)+roles[role]+ico('down')+'<select id="role" aria-label="Ваша роль">'+Object.keys(roles).map(r=>'<option value="'+r+'" '+(r===role?'selected':'')+'>'+roles[r]+'</option>').join('')+'</select></label>'
  return '<div class="card">'+inner+'</div>'
 }
+function stylePicker(options){
+ const {part}=opening(result)
+ const contains=role==='S'?(picks[0]==='Yuumi'?'с заданием':'с обувью и заданием'):(picks[0]==='Yuumi'?'':'с обувью')
+ const buttons=options.map(option=>{
+   const {core,cost}=opening(option)
+   return '<button class="styleChoice" data-style="'+option.key+'" aria-pressed="'+(option===result)+'" title="'+namesOfItems(core)+'">'+
+     '<span class="styleIcons">'+core.map(icon).join('')+'</span>'+
+     '<span class="styleName">'+option.name+'</span>'+price(cost)+'</button>'
+ }).join('')
+ return '<div class="styleHeading"><b>Стиль игры · '+result.group+'</b><span>Два основных предмета '+contains+'</span></div>'+
+   '<div class="stylePicker" role="group" aria-label="Стиль игры">'+buttons+'</div>'+
+   '<div class="stylePlan"><p>'+result.action+'</p><div class="recall"><span>Первый возврат</span><strong>'+part[0]+'</strong>'+price(part[1])+'</div></div>'
+}
+function namesOfItems(ids){return ids.map(id=>I[id].name).join(' + ')}
 function render(){
  const [me,...foes]=picks,n=foes.filter(Boolean).length
  $('player').innerHTML=card(me,0)
  $('foes').innerHTML=foes.map((k,i)=>card(k,i+1)).join('')
  $('count').textContent=n+' / 5'
  $('clear').disabled=!picks.some(Boolean)
- if(me)$('role').onchange=e=>{role=e.target.value;render()}
+ if(me)$('role').onchange=e=>{role=e.target.value;styleKey='auto';render()}
  if(!me||n<5){
  result=null
  $('result').innerHTML='<section class="panel blank">'+ico('layers')+'<h2>Сборка появится автоматически</h2><p>'+(!me?'Выберите своего чемпиона':n===4?'Выберите последнего противника':'Заполните оставшиеся места в команде противника')+'</p><button class="btn" data-pick="'+picks.findIndex(k=>!k)+'">'+ico('plus')+(!me?'Выбрать чемпиона':'Добавить противника')+'</button>'+(!n&&!me?'<button id="sample" class="action">Показать пример</button>':'')+'</section>'
  return
  }
- result=plan(me,role,foes)
+ const options=buildOptions(me,role,foes)
+ result=options.find(option=>option.key===styleKey)||options[0]
  const {ids,t}=result, saved=book.some(same)
  const sum=ids.reduce((v,id)=>v+I[id].price,0)
  const seventh=ids.length===7?'<button class="tip extra" data-item="'+ids[6]+'">'+icon(ids[6])+'<span><strong>7. '+I[ids[6]].name+'</strong><br>После задания нижней линии обувь освободит дополнительную ячейку.</span>'+price(I[ids[6]].price)+'</button>':''
  const tiles=ids.slice(0,6).map((id,i)=>'<button class="item" data-item="'+id+'" title="Подробнее · '+I[id].name+'"><div class="box">'+icon(id)+'<b>'+(i+1)+'</b></div><div class="itemname">'+I[id].name+'</div>'+price(I[id].price)+(i<5?'<span class="next">'+ico('next')+'</span>':'')+'</button>').join('')
  const saveText=saved?'Сохранено':'Сохранить'
- $('result').innerHTML='<section class="panel build"><div class="row"><div class="row"><h2>'+ico('layers')+'Рекомендуемая сборка</h2><div class="total" title="Общая стоимость">'+price(sum)+'</div></div><div class="controls"><button id="copy" class="btn iconbtn" aria-label="Копировать сборку" title="Копировать сборку">'+ico('copy')+'</button><button class="btn gold" id="save" aria-label="'+saveText+'" title="'+saveText+'">'+ico(saved?'check':'save')+'<span>'+saveText+'</span></button></div></div><div class="items">'+tiles+'</div>'+seventh+'</section><section class="panel defense" id="defense"></section>'+insights(t,ids)
- comparison=null
- renderDefense()
+ $('result').innerHTML='<section class="panel build"><div class="row"><div class="row"><h2>'+ico('layers')+'Рекомендуемая сборка</h2><div class="total" title="Общая стоимость">'+price(sum)+'</div></div><div class="controls"><button id="copy" class="btn iconbtn" aria-label="Копировать сборку" title="Копировать сборку">'+ico('copy')+'</button><button class="btn gold" id="save" aria-label="'+saveText+'" title="'+saveText+'">'+ico(saved?'check':'save')+'<span>'+saveText+'</span></button></div></div>'+stylePicker(options)+'<div class="items">'+tiles+'</div>'+seventh+'</section>'+insights(t,ids)
  $('copy').onclick=async()=>{
- const txt=C[me].name+' · '+roles[role]+'\nПротивники — '+names(foes)+'\n'+ids.map((id,i)=>(i+1)+'. '+I[id].name+' ('+I[id].price+')').join('\n')+'\nВсего '+sum+' золота'
+ const {part}=opening(result)
+ const txt=C[me].name+' · '+roles[role]+' · '+result.name+'\nПервый возврат — '+part[0]+' ('+part[1]+')\nПротивники — '+names(foes)+'\n'+ids.map((id,i)=>(i+1)+'. '+I[id].name+' ('+I[id].price+')').join('\n')+'\nВсего '+sum+' золота'
  return copyText(txt)
  }
- $('save').onclick=()=>{if(book.some(same)){library();return}book.unshift({picks:picks.slice(),role});toast(persist()?'Сборка сохранена в этом браузере':'Сборка сохранена до закрытия страницы');render()}
+ $('save').onclick=()=>{if(book.some(same)){library();return}book.unshift({picks:picks.slice(),role,style:styleKey});toast(persist()?'Сборка сохранена в этом браузере':'Сборка сохранена до закрытия страницы');render()}
 }
 async function copyText(txt){
  try{await navigator.clipboard.writeText(txt);toast('Сборка скопирована')}
  catch{const box=document.createElement('textarea');box.value=txt;document.body.append(box);box.select();let ok=false;try{ok=document.execCommand('copy')}catch{}box.remove();if(ok)toast('Сборка скопирована');else openBox('Скопируйте сборку','<p style="white-space:pre-line;user-select:all">'+txt+'</p>')}
  }
-let defenseBudget=10000, keepCore=false
-let comparison
-const formatNumber=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})
-function renderDefense(){
- const target=$('defense')
- if(!target)return
- const me=picks[0]
- comparison=compareDefense(me,result,defenseBudget,keepCore)
- const {stock,best,gain,extraHP}=comparison
- const options=[7000,10000,15000,Infinity].map(amount=>
-   '<button data-budget="'+amount+'" aria-pressed="'+(amount===defenseBudget)+'">'+
-   (amount===Infinity?'Вся сборка':formatNumber(amount))+'</button>').join('')
- const group=(title,choice)=>{
-   const icons=choice.ids.map(id=>'<button class="defItem" data-defense-item="'+id+'" title="'+I[id].name+'" aria-label="'+I[id].name+'">'+icon(id)+'</button>').join('')
-   return '<div class="defRow"><div class="defLabel"><b>'+title+'</b>'+price(choice.cost)+'</div><div class="defIcons">'+icons+'</div>'+
-     '<div class="defScore"><strong>'+formatNumber(choice.ehp)+'</strong><span>эфф. здоровья</span></div></div>'
- }
- const warnings=[]
- if(me==='Pyke')warnings.push('Пайк превращает дополнительное здоровье в силу атаки. В расчёте его здоровье не растёт от предметов.')
- if(me==='Kled')warnings.push('У Кледа учтены базовые характеристики из Data Dragon. Отдельная шкала здоровья Скарл и повторная посадка не моделируются.')
- if(me==='Yuumi')warnings.push('Для Юми оба набора рассчитаны без обуви.')
- if(!result.tank && best!==stock)warnings.push('Защитный набор может снизить '+(role==='S'?'пользу для союзников.':'ваш урон.'))
- const loses=id=>stock.ids.includes(id)&&!best.ids.includes(id)
- if(loses(3075)&&result.t.anti)warnings.push('Без шипованного доспеха враги не получают Раны, когда атакуют вас.')
- if(loses(3190))warnings.push('Без медальона союзники лишатся группового щита.')
- if(loses(3748))warnings.push('Без Титанической гидры будет сложнее быстро зачищать волны.')
- if(loses(3084)&&!loses(3748))warnings.push('Прирост здоровья от «Сердца стали» в расчёт не входит.')
- if(me!=='Pyke'&&best.ids.includes(3083)&&extraHP<2000)warnings.push('Для восстановления от «Доспеха Вармога» нужно 2 000 дополнительного здоровья. Набор даёт '+formatNumber(extraHP)+'.')
- if(best.ids.includes(3110)&&!C[picks[0]].mana)warnings.push('Чемпион не использует ману от «Ледяного сердца».')
- const delta='+'+gain.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})+'%'
- const same=best===stock
- const heading=same?'В пределах этих затрат улучшений нет':(gain<0.005?'Та же защита':delta+' к эффективному здоровью')+
-   (stock.cost>best.cost?' · на '+formatNumber(stock.cost-best.cost)+' золота дешевле':'')
- target.innerHTML='<div class="row defTitle"><h2>'+ico('shield')+'Сравнение защиты</h2>'+
-   '<div class="defSwitch" role="group" aria-label="Бюджет в золоте">'+options+'</div></div>'+
-   '<p class="defIntro">Бюджет в золоте · '+C[picks[0]].name+' на 18-м уровне · Физический урон '+formatNumber(result.t.ad)+'% · Магический '+formatNumber(100-result.t.ad)+'%</p>'+
-   '<label class="defKeep"><input id="keepCore" type="checkbox" '+(keepCore?'checked':'')+'>Сохранить первый основной предмет'+(me==='Yuumi'?'':' и обувь')+'</label>'+
-   '<div class="defList">'+group('По порядку покупки',stock)+
-   (same?'':group('По характеристикам',best))+'</div>'+
-   '<div class="defSummary"><strong>'+heading+'</strong>'+
-   (same?'':'<button id="copyDefense" class="action">'+ico('copy')+'Скопировать набор</button>')+'</div>'+
-   '<p class="defNote">Учитываем только здоровье, броню и сопротивление магии. Пассивные и активные эффекты, пробивание, щиты, лечение и чистый урон не учитываются.</p>'+
-   (warnings.length?'<p class="defNote tradeoff">'+warnings.join(' ')+'</p>':'')+
-   '<details class="defNote"><summary>Как устроено сравнение</summary><p>Сначала берём готовые предметы основной сборки по порядку до лимита золота. Для альтернативы доступно ровно столько, сколько ушло на эти предметы. Здесь это '+formatNumber(stock.cost)+' золота. Компоненты не учитываются.</p>'+
-   '<p>Перебираем сочетания из 21 защитного предмета с учётом несовместимости и свободных ячеек. '+(me==='Yuumi'?'Юми обходится без обуви.':keepCore?'Обувь остаётся из основной сборки.':'Подбираем одну из двух пар защитных сапог.')+' У поддержки сохраняем предмет задания. При включённом переключателе оставляем ещё и первый основной предмет. При равной защите выбираем более дешёвый набор. Значки альтернативы показаны без порядка покупки.</p>'+
-   '<p>Базовые характеристики на 18-м уровне для расчёта · здоровье '+formatNumber(C[me].base18[0])+' · броня '+formatNumber(C[me].base18[1])+' · сопротивление магии '+formatNumber(C[me].base18[2])+'.</p>'+
-   '<p>Эффективное здоровье показывает, сколько урона до снижения защитой выдержит чемпион при указанной смеси урона. Доли урона оценены по профилям соперников. Выигрыш по этому показателю не предсказывает исход боя.</p></details>'
- $('keepCore').onchange=e=>{
-   keepCore=e.target.checked
-   renderDefense()
-   $('keepCore').focus({preventScroll:true})
- }
- if(!same)$('copyDefense').onclick=()=>copyText(C[picks[0]].name+' · Защита по характеристикам, 18-й уровень\nПротивники — '+names(picks.slice(1))+'\n'+best.ids.map(id=>I[id].name).join(', ')+'\n'+formatNumber(best.cost)+' золота · '+formatNumber(best.ehp)+' эфф. здоровья без пассивных и активных эффектов')
-}
-
 function insights(t,ids){
  const {ad,has,count,crit,anti,hard,shield,dive,heavy,auto}=t
  let traits=''
@@ -154,6 +113,14 @@ function insights(t,ids){
  function tip(id,text){if(id&&tips.length<2&&!tips.some(x=>x.id===id))tips.push({id,text})}
  const find=(...ids0)=>ids0.find(id=>ids.includes(id))
  const who=flags=>names(has(flags).slice(0,3))
+ if(picks[0]==='Briar'){
+   if(ids.includes(3073)&&ids.includes(6610))tip(3073,'После R броня ускоряет атаки. Сразу ударьте цель, чтобы получить лечение от «Расколотого неба».')
+   else tip(find(3153),'В начале дуэли клинок снимает долю текущего здоровья. Когда враг ослабнет, повторно нажмите W для усиленного укуса.')
+ }
+ if(picks[0]==='Sylas'){
+   tip(find(2510),'После W ударьте цель усиленной автоатакой. Здоровье и ускорение умений помогут дожить до следующего лечения.')
+   tip(find(3100),'После попадания цепями E проведите автоатаку. Так сработают и пассивное умение, и «Гроза Личей».')
+ }
  const antiItem=find(3165,3033,6609,3075)
  if(anti&&antiItem){
   const part=I[antiItem===3165?3916:antiItem===3075?3076:3123]
@@ -213,6 +180,7 @@ function why(id,t){
 3089:'Увеличивает общую силу умений на 30%. Особенно выгодна после нескольких покупок на силу умений.',
 3091:'Даёт стойкость и сопротивление магии без потери скорости атаки.'+ap,
 3094:'Используйте заряженную атаку, чтобы безопаснее начать размен с увеличенной дистанции.',
+3095:'Зарядите атаку движением. После усиленного удара ускорение поможет сменить позицию.',
 3100:'Усиливает автоатаку после заклинания. Добавляйте её в комбинацию, когда можете безопасно сблизиться.',
 3102:'Блокирует одно вражеское умение. Берегите щит для опасного контроля.'+ap,
 3107:'Заранее выберите область боя для лечения союзников. Эффект срабатывает с задержкой.',
@@ -224,6 +192,7 @@ function why(id,t){
 3118:picks[0]==='Ahri'?'Позволяет Ари чаще использовать рывки абсолютного умения. Попадания абсолютным умением снижают сопротивление магии в зоне горения.':'Ускоряет перезарядку абсолютного умения и создаёт область горения при нанесении им урона чемпиону.',
 3124:'Чем дольше вы атакуете, тем чаще срабатывают эффекты при попадании.',
 3135:'Игнорирует 40% сопротивления магии. Поднимите предмет выше в очереди, если враги рано собирают магическую защиту.',
+3137:'Магическое пробивание помогает против защиты. После участия в убийстве лечение по области поддержит союзников.',
 3139:'Активируйте против подавления или длительного контроля. Подбрасывание снять нельзя.',
 3142:'Используйте ускорение, чтобы обойти переднюю линию и выйти к уязвимой цели.',
 3143:'Снижает входящий критический урон на 30%. Активное замедление помогает удерживать противника рядом.',
@@ -255,6 +224,7 @@ function why(id,t){
 4629:'Ускорение умений и подвижность помогают держать дистанцию между комбинациями.',
 4633:'Подходит для долгих разменов. С каждой секундой боя ваш урон увеличивается до предела.',
 4645:'Магическое пробивание и усиление урона по целям ниже 40% здоровья помогают завершить комбинацию.',
+4646:'Быстро нанесите четверть максимального здоровья цели за 2,5 секунды, чтобы вызвать дополнительный взрыв.',
 6333:'Распределяет часть урона во времени. Участие в убийстве помогает пережить оставшийся урон.'+ad,
 6609:wounds+' Эффект накладывается физическим уроном.',
 6610:'Первая атака по чемпиону лечит вас. Переключайте цели в командном бою.',
@@ -281,12 +251,12 @@ function why(id,t){
 8010:'Последовательные попадания умениями снижают сопротивление магии цели для всей команды.'
  })[id]
 }
-function detail(id,defense=false){
- const ids=defense?comparison.best.ids:result.ids
+function detail(id){
+ const ids=result.ids
  let slot=ids.indexOf(id)
- openBox(defense?'Характеристики предмета':'Покупка '+(slot+1)+' из '+ids.length,'<div class="detail"><div class="box">'+icon(id)+'</div><div><h2>'+I[id].name+'</h2>'+price(I[id].price)+'</div></div><div class="traits">'+I[id].stats.map(s=>'<span class="trait">'+s+'</span>').join('')+'</div><h3>Как использовать</h3><div class="notes"><p>'+why(id,result.t)+'</p></div>'+(defense?'':'<div class="row" style="margin-top:24px"><button class="btn" data-item="'+ids[(slot+ids.length-1)%ids.length]+'">Назад</button><button class="btn" data-item="'+ids[(slot+1)%ids.length]+'">Далее '+ico('next')+'</button></div>'))
+ openBox('Покупка '+(slot+1)+' из '+ids.length,'<div class="detail"><div class="box">'+icon(id)+'</div><div><h2>'+I[id].name+'</h2>'+price(I[id].price)+'</div></div><div class="traits">'+I[id].stats.map(s=>'<span class="trait">'+s+'</span>').join('')+'</div><h3>Как использовать</h3><div class="notes"><p>'+why(id,result.t)+'</p></div>'+'<div class="row" style="margin-top:24px"><button class="btn" data-item="'+ids[(slot+ids.length-1)%ids.length]+'">Назад</button><button class="btn" data-item="'+ids[(slot+1)%ids.length]+'">Далее '+ico('next')+'</button></div>')
 }
-const aliases={Ahri:'ахри',Aatrox:'аатрокс атрокс',Yone:'йоне ене',MonkeyKing:'вуконг wukong',LeeSin:'лисин',MissFortune:'мф mf',JarvanIV:'джарван4 jarvan4',DrMundo:'мундо mundo',MasterYi:'мастерии майстер йи',Nunu:'нуну',Belveth:'бельвет',Kayn:'кейн',Kaisa:'кайса',KSante:'ксанте',TwistedFate:'tf тф',Leblanc:'лебланк',TahmKench:'тамкенч томкенч',Malphite:'малфит',Vayne:'вейн вэйн',Blitzcrank:'блиц',Zed:'зэд',Lux:'лакс'}
+const aliases={Briar:'браер бриар',Sylas:'силас сайлос',Ahri:'ахри',Aatrox:'аатрокс атрокс',Yone:'йоне ене',MonkeyKing:'вуконг wukong',LeeSin:'лисин',MissFortune:'мф mf',JarvanIV:'джарван4 jarvan4',DrMundo:'мундо mundo',MasterYi:'мастерии майстер йи',Nunu:'нуну',Belveth:'бельвет',Kayn:'кейн',Kaisa:'кайса',KSante:'ксанте',TwistedFate:'tf тф',Leblanc:'лебланк',TahmKench:'тамкенч томкенч',Malphite:'малфит',Vayne:'вейн вэйн',Blitzcrank:'блиц',Zed:'зэд',Lux:'лакс'}
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]/g,'')
 const sorted=Object.keys(C).sort((a,b)=>C[a].name.localeCompare(C[b].name,'ru'))
 function picker(i){
@@ -300,10 +270,13 @@ function picker(i){
   f.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on',x.dataset.r===r))
   let keys=sorted.filter(k=>(r==='A'||C[k].role===r)&&[k,C[k].name,C[k].en,...(aliases[k]||'').split(' ')].some(v=>norm(v).includes(q)))
   if(q)keys.sort((k,l)=>Number([C[l].name,l].some(v=>norm(v).startsWith(q)))-Number([C[k].name,k].some(v=>norm(v).startsWith(q))))
-  content.innerHTML=keys.length?'<div class="people">'+keys.map(k=>'<button class="person" data-key="'+k+'" '+(picks.includes(k)&&picks[i]!==k?'disabled title="Уже выбран"':'title="'+C[k].en+' · '+roles[C[k].role]+'"')+'>'+avatar(k)+'<span>'+C[k].name+'</span></button>').join('')+'</div>':'<div class="blank">Нет совпадений. Проверьте имя или выберите «Все».</div>'
+  const person=k=>'<button class="person" data-key="'+k+'" '+(picks.includes(k)&&picks[i]!==k?'disabled title="Уже выбран"':'title="'+C[k].en+' · '+roles[C[k].role]+'"')+'>'+avatar(k)+'<span>'+C[k].name+'</span></button>'
+  const quick=!i&&r==='A'&&!q?['Briar','Sylas']:[]
+  const shortcuts=quick.length?'<div class="quick"><b>Быстрый выбор</b>'+quick.map(person).join('')+'</div>':''
+  content.innerHTML=keys.length?shortcuts+'<div class="people">'+keys.filter(k=>!quick.includes(k)).map(person).join('')+'</div>':'<div class="blank">Нет совпадений. Проверьте имя или выберите «Все».</div>'
   content.scrollTop=0
  }
- const choose=k=>{picks[i]=k;if(i===0)role=C[k].role;modal.close();render()}
+ const choose=k=>{picks[i]=k;if(i===0){role=C[k].role;styleKey='auto'}modal.close();render()}
  content.onclick=e=>{let b=e.target.closest('[data-key]:not(:disabled)');if(b&&modal.classList.contains('picker'))choose(b.dataset.key)}
  query.oninput=matches
  query.onkeydown=e=>{if(e.key==='Enter'){let b=content.querySelector('[data-key]:not(:disabled)');if(b)choose(b.dataset.key)}}
@@ -311,31 +284,30 @@ function picker(i){
  matches();query.focus()
 }
 function library(){
- openBox('Мои сборки',book.length?book.map(({picks:[me,...foes],role},j)=>'<div class="saved"><button data-open="'+j+'">'+avatar(me)+'<div><b>'+C[me].name+' · '+roles[role]+'</b><p>'+names(foes)+'</p></div></button><button class="btn iconbtn" data-del="'+j+'" aria-label="Удалить сборку">'+ico('trash')+'</button></div>').join(''):'<div class="blank">'+ico('save')+'<h2>Пока нет сохранённых сборок</h2>Нажмите «Сохранить» рядом с готовой сборкой.</div>')
+ openBox('Мои сборки',book.length?book.map(({picks:[me,...foes],role,style},j)=>'<div class="saved"><button data-open="'+j+'">'+avatar(me)+'<div><b>'+C[me].name+' · '+roles[role]+'</b><div class="savedStyle">'+(buildOptions(me,role,foes).find(x=>x.key===(style??'auto')).name)+'</div><p>'+names(foes)+'</p></div></button><button class="btn iconbtn" data-del="'+j+'" aria-label="Удалить сборку">'+ico('trash')+'</button></div>').join(''):'<div class="blank">'+ico('save')+'<h2>Пока нет сохранённых сборок</h2>Нажмите «Сохранить» рядом с готовой сборкой.</div>')
 }
 function help(){
- openBox('Как рассчитывается сборка?','<div class="notes"><p>При первом открытии показан пример за Ари. Нажмите на портрет, чтобы заменить чемпиона. Под своим именем выберите роль. «Сбросить» очищает весь состав.</p><h3>Порядок покупок</h3><p>Заполните все шесть мест. Номера предметов показывают порядок покупки. Нажмите на предмет, чтобы узнать его характеристики и назначение. Для поддержки первой указана награда за задание «Атласа мира». Для нижней линии седьмая покупка доступна после переноса обуви в ячейку задания и входит в общую стоимость.</p><h3>Сравнение защиты</h3><p>Для каждого чемпиона на любой роли можно сравнить эффективное здоровье на 18-м уровне. Если хотите оставить первый основной предмет и обувь, включите переключатель под бюджетом. Выберите бюджет или всю сборку. Нажмите на значок, чтобы посмотреть характеристики. Сохранение относится к основной сборке, альтернативу можно скопировать отдельно.</p><h3>Откуда берутся рекомендации</h3><p>У каждого чемпиона есть базовые предметы, основная роль и профиль угроз. Правила подбора учитывают типичный урон соперников, контроль, лечение, щиты, запас здоровья и автоатаки. Смена роли особенно важна для поддержки. Для необычных ролей основа может остаться прежней.</p><p>Диаграмма показывает примерный баланс физического и магического урона по профилям пяти чемпионов с одинаковым весом. Чистый урон и фактический вклад каждого игрока в матче не учитываются.</p><p>Это ориентир для Ущелья призывателей. Учитывайте, кто из врагов вырвался вперёд и какие предметы уже собраны. Программа не использует статистику побед и не подключается к игре.</p><h3>Данные и сохранение</h3><p>Названия, цены, изображения чемпионов и предметов — Riot Games, <a href="https://developer.riotgames.com/docs/lol#data-dragon" target="_blank" rel="noopener">Data Dragon 16.24.1</a>. Данные встроены в файл и не обновляются автоматически. Сборки хранятся только в этом браузере, если он разрешает локальное хранение.</p><p class="small">RiftBuild — неофициальный фанатский проект. Riot Games не поддерживает и не спонсирует его. League of Legends и связанные материалы принадлежат Riot Games, Inc.</p></div>')
+ openBox('Как рассчитывается сборка?','<div class="notes"><p>При первом открытии показан пример за Ари. Нажмите на портрет, чтобы заменить чемпиона. Под своим именем выберите роль. «Сбросить» очищает весь состав.</p><h3>Стили игры</h3><p>«Авто» оставляет базовую рекомендацию. Два соседних варианта задают разные способы вести бой. Значки показывают первые два основных предмета, сумма включает обувь и предмет поддержки, если они уже в очереди. Компонент первого возврата входит в цену предмета. Сохраните варианты отдельно и сравните их в «Моих сборках».</p><p>При замене противника вы сохраняете стиль. При смене своего чемпиона или роли возвращается «Авто».</p><h3>Порядок покупок</h3><p>Заполните все шесть мест. Номера предметов показывают порядок покупки. Нажмите на предмет, чтобы узнать его характеристики и назначение. Для поддержки первой указана награда за задание «Атласа мира». Для нижней линии седьмая покупка доступна после переноса обуви в ячейку задания и входит в общую стоимость.</p><h3>Откуда берутся рекомендации</h3><p>У каждого чемпиона есть базовые предметы, основная роль и профиль угроз. Правила подбора учитывают типичный урон соперников, контроль, лечение, щиты, запас здоровья и автоатаки. Смена роли особенно важна для поддержки. Для необычных ролей основа может остаться прежней.</p><p>Диаграмма показывает примерный баланс физического и магического урона по профилям пяти чемпионов с одинаковым весом. Чистый урон и фактический вклад каждого игрока в матче не учитываются.</p><p>Это ориентир для Ущелья призывателей. Учитывайте, кто из врагов вырвался вперёд и какие предметы уже собраны. Программа не использует статистику побед и не подключается к игре.</p><h3>Данные и сохранение</h3><p>Названия, цены, изображения чемпионов и предметов — Riot Games, <a href="https://developer.riotgames.com/docs/lol#data-dragon" target="_blank" rel="noopener">Data Dragon 16.24.1</a>. Данные встроены в файл и не обновляются автоматически. Сборки хранятся только в этом браузере, если он разрешает локальное хранение.</p><p class="small">RiftBuild — неофициальный фанатский проект. Riot Games не поддерживает и не спонсирует его. League of Legends и связанные материалы принадлежат Riot Games, Inc.</p></div>')
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return
  const d=b.dataset
  if('pick'in d)picker(+d.pick)
  else if('remove'in d){picks[+d.remove]=null;render()}
- else if('budget'in d){
-   defenseBudget=Number(d.budget)
-   renderDefense()
-   $('defense').querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+ else if('style'in d){
+   styleKey=d.style
+   render()
+   document.querySelector('.styleChoice[aria-pressed="true"]').focus({preventScroll:true})
  }
- else if('defenseItem'in d)detail(+d.defenseItem,true)
  else if('item'in d)detail(+d.item)
- else if('open'in d){let x=book[+d.open];picks=x.picks.slice();role=x.role;modal.close();render()}
+ else if('open'in d){let x=book[+d.open];picks=x.picks.slice();role=x.role;styleKey=x.style??'auto';modal.close();render()}
  else if('del'in d){
    if(b.dataset.confirm){book.splice(+d.del,1);persist();library();render()}
    else{b.dataset.confirm='1';b.textContent='Удалить?';b.classList.remove('iconbtn')}
  }
- else if(b.id==='sample'){picks=sample();role='M';render()}
+ else if(b.id==='sample'){picks=sample();role='M';styleKey='auto';render()}
 })
-$('clear').onclick=()=>{picks=Array(6).fill(null);role='M';render()}
+$('clear').onclick=()=>{picks=Array(6).fill(null);role='M';styleKey='auto';render()}
 $('help').onclick=$('about').onclick=help
 $('library').onclick=library
 render()

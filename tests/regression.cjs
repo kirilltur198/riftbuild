@@ -3,12 +3,15 @@ const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const html=fs.readFileSync('index.html','utf8')
 const [C,I]=html.match(/const C=(\{[^\n]+?\}), I=(\{[^\n]+?\});/).slice(1).map(JSON.parse)
-const source=['logic','defense'].map(key=>{
+const source=['logic','styles'].map(key=>{
   const js=fs.readFileSync('src/'+key+'.js','utf8')
   assert.ok(html.includes(js),key+' is stale in index.html')
   return js
 }).join('\n')
-const {plan,compareDefense,compatible,shop,roles}=new Function('C','I',source+'\nreturn {plan,compareDefense,compatible,shop,roles}')(C,I)
+// Keep the audit calculator offline, outside the shipped app.
+const audit=fs.readFileSync('src/defense.js','utf8')
+assert.ok(!html.includes('compareDefense') && !html.includes('Сравнение защиты'))
+const {plan,compareDefense,compatible,shop,roles}=new Function('C','I',source+'\n'+audit+'\nreturn {plan,compareDefense,compatible,shop,roles}')(C,I)
 assert.deepEqual(new Set(Object.keys(I).map(Number)),shop)
 assert.ok(!compatible(3002,[]) && !I[3002])
 assert.ok(!compatible(6664,[3068]))
