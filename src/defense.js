@@ -4,9 +4,11 @@ const defensivePool = [
   3190,3050,3742,6665,3083,2525,3084,6662,2524,3748
 ]
 
-function compareDefense(me, build, budget){
+function compareDefense(me, build, budget, keepCore=false){
   const [baseHP, baseArmor, baseMR] = C[me].base18
   const p = build.t.ad / 100
+  // Gift of the Drowned Ones converts bonus health to AD, even on the quest item.
+  const healthFactor = me==='Pyke' ? 0 : 1
   function effectiveHealth(hp, armor, mr){
     return hp / (p * 100 / (100 + armor) + (1 - p) * 100 / (100 + mr))
   }
@@ -15,7 +17,7 @@ function compareDefense(me, build, budget){
     for(const id of ids){
       const item=I[id]
       const [health, physical, magic]=item.defense
-      hp+=health
+      hp+=health*healthFactor
       armor+=physical
       mr+=magic
       cost+=item.price
@@ -34,8 +36,12 @@ function compareDefense(me, build, budget){
   const stock=evaluate(prefix)
   let best=stock, examined=0
   // Keep the quest item for supports. Neither build may exceed its inventory.
-  const fixed=[3869,3870,3871,3876,3877].includes(build.ids[0]) ? [build.ids[0]] : []
-  const chosen=fixed.slice()
+  const quest=[3869,3870,3871,3876,3877].includes(prefix[0]) ? prefix[0] : null
+  const chosen=quest ? [quest] : []
+  const boots=[3006,3009,3020,3047,3111,3158]
+  const originalBoot=prefix.find(id=>boots.includes(id))
+  const first=prefix.find(id=>id!==quest && !boots.includes(id))
+  if(keepCore && first)chosen.push(first)
   const pool=defensivePool.filter(id=>shop.has(id))
   function search(start, cost, hp, armor, mr){
     examined++
@@ -49,11 +55,15 @@ function compareDefense(me, build, budget){
       if(total>stock.cost || !compatible(id,chosen))continue
       const [health,physical,magic]=item.defense
       chosen.push(id)
-      search(i+1,total,hp+health,armor+physical,mr+magic)
+      search(i+1,total,hp+health*healthFactor,armor+physical,mr+magic)
       chosen.pop()
     }
   }
-  for(const boot of [3047,3111]){
+  // Yuumi's main plan uses all slots for items without boots.
+  if(me==='Yuumi' || (keepCore && !originalBoot)){
+    const start=evaluate(chosen)
+    search(0,start.cost,start.hp,start.armor,start.mr)
+  }else for(const boot of keepCore ? [originalBoot] : [3047,3111]){
     if(!compatible(boot,chosen))continue
     chosen.push(boot)
     const start=evaluate(chosen)

@@ -8,7 +8,7 @@ const source=['logic','defense'].map(key=>{
   assert.ok(html.includes(js),key+' is stale in index.html')
   return js
 }).join('\n')
-const {plan,compareDefense,compatible,shop}=new Function('C','I',source+'\nreturn {plan,compareDefense,compatible,shop}')(C,I)
+const {plan,compareDefense,compatible,shop,roles}=new Function('C','I',source+'\nreturn {plan,compareDefense,compatible,shop,roles}')(C,I)
 assert.deepEqual(new Set(Object.keys(I).map(Number)),shop)
 assert.ok(!compatible(3002,[]) && !I[3002])
 assert.ok(!compatible(6664,[3068]))
@@ -40,7 +40,21 @@ assert.deepEqual(best.ids,[3047,3143,2502,3083])
 // A nonbinding cost limit reaches all legal subsets from the 21-item pool.
 const full={...shen,ids:[3083,6665,3748,3084,2504,3111]}
 assert.equal(compareDefense('Shen',full,Infinity).examined,53472)
+const bootIds=[3006,3009,3020,3047,3111,3158]
+const questIds=[3869,3870,3871,3876,3877]
+const isBoot=id=>bootIds.includes(id)
+const core=ids=>ids.find(id=>!isBoot(id)&&!questIds.includes(id))
+const budgets=[7000,10000,15000,Infinity]
+const exportPath=process.argv[2]
+const csv=[]
+function row(fields){
+  csv.push(fields.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';'))
+}
+if(exportPath)row(['Чемпион','Роль','Противники','Физический урон, %','Бюджет','Сохранить основу','Цена основной','Цена альтернативы','Эфф. здоровье основной','Эфф. здоровье альтернативы','Изменение, %','Основные покупки','Защитный набор'])
+const decimal=x=>x.toFixed(2).replace('.',',')
+const names=ids=>ids.map(id=>I[id].name).join(', ')
 let builds=0,comparisons=0
+assert.equal(Object.keys(C).length,173)
 for(const me of Object.keys(C))for(const role of 'TJMBS')for(const enemies of scenarios){
   const foes=enemies.map(k=>k===me?'Alistar':k)
   const build=plan(me,role,foes)
@@ -48,15 +62,34 @@ for(const me of Object.keys(C))for(const role of 'TJMBS')for(const enemies of sc
   builds++
   assert.equal(ids.length,role==='B'&&me!=='Yuumi'?7:6)
   assert.ok(ids.every((id,i)=>I[id] && compatible(id,ids.slice(0,i))))
-  if(!build.tank)continue
-  for(const cap of [10000,Infinity]){
-    const {stock,best}=compareDefense(me,build,cap)
+  for(const cap of budgets)for(const keepCore of [false,true]){
+    const {stock,best,gain,examined}=compareDefense(me,build,cap,keepCore)
+    assert.ok(examined>0, [me,role,cap,keepCore].join(' '))
     assert.ok(best.cost<=stock.cost && stock.cost<=cap)
     assert.ok(Number.isFinite(best.ehp)&&best.ehp>=stock.ehp-1e-8)
     assert.ok(best.ids.length<=ids.length)
     assert.ok(best.ids.every((id,i)=>compatible(id,best.ids.slice(0,i))))
+    assert.equal(best.ids.filter(isBoot).length,me==='Yuumi'?0:1)
     if(role==='S')assert.ok(best.ids.includes(ids[0]))
+    if(keepCore){
+      assert.ok(best.ids.includes(core(stock.ids)))
+      assert.equal(best.ids.find(isBoot),stock.ids.find(isBoot))
+    }
+    for(const choice of [stock,best]){
+      const [hp,ar,mr]=C[me].base18
+      const bonus=i=>choice.ids.reduce((sum,id)=>sum+I[id].defense[i],0)
+      const health=hp+(me==='Pyke'?0:bonus(0))
+      const weight=build.t.ad
+      const expected=health/(weight/(100+ar+bonus(1))+(100-weight)/(100+mr+bonus(2)))
+      assert.ok(Math.abs(choice.ehp-expected)<1e-6)
+      assert.equal(choice.cost,choice.ids.reduce((sum,id)=>sum+I[id].price,0))
+    }
+    if(exportPath)row([C[me].name,roles[role],foes.map(k=>C[k].name).join(', '),decimal(build.t.ad),
+      isFinite(cap)?cap:'Вся сборка',keepCore?'Да':'Нет',stock.cost,best.cost,
+      decimal(stock.ehp),decimal(best.ehp),decimal(gain),names(stock.ids),names(best.ids)])
     comparisons++
   }
 }
-console.log({builds,comparisons,leona:leona.ids,stock,best,gain})
+assert.equal(comparisons,20760)
+if(exportPath)fs.writeFileSync(exportPath,'\uFEFF'+csv.join('\r\n')+'\r\n')
+console.log({champions:Object.keys(C).length,builds,comparisons,leona:leona.ids,stock,best,gain})

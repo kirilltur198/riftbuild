@@ -205,7 +205,10 @@ h3{font-size:17px;margin:18px 0 8px;color:#f3deb4}
 .defSwitch button[aria-pressed=true]{background:#e5c181;border-color:#f7d99d;color:#181e29}
 .defIntro,.defNote{font-size:14px;line-height:1.55;color:#b5c3d7}
 .defIntro{margin-top:9px}
-.defList{margin:18px 0 14px;overflow:hidden;border:1px solid #30405a;border-radius:10px;background:#0b1525}
+.defKeep{display:flex;align-items:center;width:fit-content;gap:9px;cursor:pointer;margin-top:12px;color:#dce5ef;font-size:14px}
+.defKeep input{accent-color:var(--gold);width:17px;height:17px;margin:0;flex-shrink:0;cursor:pointer}
+.defKeep input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.defList{margin:14px 0 14px;overflow:hidden;border:1px solid #30405a;border-radius:10px;background:#0b1525}
 .defRow{display:grid;grid-template-columns:26% 1fr 22%;gap:12px;padding:16px 20px;align-items:center}
 .defRow+.defRow{border-top:1px solid #30405a;background:#102834}
 .defLabel,.defScore{flex-direction:column;align-items:flex-start;display:flex;gap:4px}
