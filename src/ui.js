@@ -69,14 +69,62 @@ function render(){
  const seventh=ids.length===7?'<button class="tip extra" data-item="'+ids[6]+'">'+icon(ids[6])+'<span><strong>7. '+I[ids[6]].name+'</strong><br>После задания нижней линии обувь освободит дополнительную ячейку.</span>'+price(I[ids[6]].price)+'</button>':''
  const tiles=ids.slice(0,6).map((id,i)=>'<button class="item" data-item="'+id+'" title="Подробнее · '+I[id].name+'"><div class="box">'+icon(id)+'<b>'+(i+1)+'</b></div><div class="itemname">'+I[id].name+'</div>'+price(I[id].price)+(i<5?'<span class="next">'+ico('next')+'</span>':'')+'</button>').join('')
  const saveText=saved?'Сохранено':'Сохранить'
- $('result').innerHTML='<section class="panel build"><div class="row"><div class="row"><h2>'+ico('layers')+'Рекомендуемая сборка</h2><div class="total" title="Общая стоимость">'+price(sum)+'</div></div><div class="controls"><button id="copy" class="btn iconbtn" aria-label="Копировать сборку" title="Копировать сборку">'+ico('copy')+'</button><button class="btn gold" id="save" aria-label="'+saveText+'" title="'+saveText+'">'+ico(saved?'check':'save')+'<span>'+saveText+'</span></button></div></div><div class="items">'+tiles+'</div>'+seventh+'</section>'+insights(t,ids)
+ $('result').innerHTML='<section class="panel build"><div class="row"><div class="row"><h2>'+ico('layers')+'Рекомендуемая сборка</h2><div class="total" title="Общая стоимость">'+price(sum)+'</div></div><div class="controls"><button id="copy" class="btn iconbtn" aria-label="Копировать сборку" title="Копировать сборку">'+ico('copy')+'</button><button class="btn gold" id="save" aria-label="'+saveText+'" title="'+saveText+'">'+ico(saved?'check':'save')+'<span>'+saveText+'</span></button></div></div><div class="items">'+tiles+'</div>'+seventh+'</section>'+(result.tank?'<section class="panel defense" id="defense"></section>':'')+insights(t,ids)
+ comparison=null
+ if(result.tank)renderDefense()
  $('copy').onclick=async()=>{
  const txt=C[me].name+' · '+roles[role]+'\nПротивники — '+names(foes)+'\n'+ids.map((id,i)=>(i+1)+'. '+I[id].name+' ('+I[id].price+')').join('\n')+'\nВсего '+sum+' золота'
- try{await navigator.clipboard.writeText(txt);toast('Сборка скопирована')}
- catch{const box=document.createElement('textarea');box.value=txt;document.body.append(box);box.select();let ok=false;try{ok=document.execCommand('copy')}catch{}box.remove();if(ok)toast('Сборка скопирована');else openBox('Скопируйте сборку','<p style="white-space:pre-line;user-select:all">'+txt+'</p>')}
+ return copyText(txt)
  }
  $('save').onclick=()=>{if(book.some(same)){library();return}book.unshift({picks:picks.slice(),role});toast(persist()?'Сборка сохранена в этом браузере':'Сборка сохранена до закрытия страницы');render()}
 }
+async function copyText(txt){
+ try{await navigator.clipboard.writeText(txt);toast('Сборка скопирована')}
+ catch{const box=document.createElement('textarea');box.value=txt;document.body.append(box);box.select();let ok=false;try{ok=document.execCommand('copy')}catch{}box.remove();if(ok)toast('Сборка скопирована');else openBox('Скопируйте сборку','<p style="white-space:pre-line;user-select:all">'+txt+'</p>')}
+ }
+let defenseBudget=10000
+let comparison
+const formatNumber=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})
+function renderDefense(){
+ const target=$('defense')
+ if(!target)return
+ comparison=compareDefense(picks[0],result,defenseBudget)
+ const {stock,best,gain,extraHP}=comparison
+ const options=[7000,10000,15000,Infinity].map(amount=>
+   '<button data-budget="'+amount+'" aria-pressed="'+(amount===defenseBudget)+'">'+
+   (amount===Infinity?'Вся сборка':formatNumber(amount))+'</button>').join('')
+ const group=(title,choice)=>{
+   const icons=choice.ids.map(id=>'<button class="defItem" data-defense-item="'+id+'" title="'+I[id].name+'" aria-label="'+I[id].name+'">'+icon(id)+'</button>').join('')
+   return '<div class="defRow"><div class="defLabel"><b>'+title+'</b>'+price(choice.cost)+'</div><div class="defIcons">'+icons+'</div>'+
+     '<div class="defScore"><strong>'+formatNumber(choice.ehp)+'</strong><span>эфф. здоровья</span></div></div>'
+ }
+ const warnings=[]
+ const loses=id=>stock.ids.includes(id)&&!best.ids.includes(id)
+ if(loses(3075)&&result.t.anti)warnings.push('Без шипованного доспеха враги не получают Раны, когда атакуют вас.')
+ if(loses(3190))warnings.push('Без медальона союзники лишатся группового щита.')
+ if(loses(3748))warnings.push('Без Титанической гидры будет сложнее быстро зачищать волны.')
+ if(loses(3084)&&!loses(3748))warnings.push('Прирост здоровья от «Сердца стали» в расчёт не входит.')
+ if(best.ids.includes(3083)&&extraHP<2000)warnings.push('Для восстановления от «Доспеха Вармога» нужно 2 000 дополнительного здоровья. Набор даёт '+formatNumber(extraHP)+'.')
+ if(best.ids.includes(3110)&&!C[picks[0]].mana)warnings.push('Чемпион не использует ману от «Ледяного сердца».')
+ const delta='+'+gain.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})+'%'
+ const same=best===stock
+ const heading=same?'В пределах этих затрат улучшений нет':(gain<0.005?'Та же защита':delta+' к эффективному здоровью')+
+   (stock.cost>best.cost?' · на '+formatNumber(stock.cost-best.cost)+' золота дешевле':'')
+ target.innerHTML='<div class="row defTitle"><h2>'+ico('shield')+'Сравнение защиты</h2>'+
+   '<div class="defSwitch" role="group" aria-label="Бюджет в золоте">'+options+'</div></div>'+
+   '<p class="defIntro">Бюджет в золоте · '+C[picks[0]].name+' на 18-м уровне · Физический урон '+formatNumber(result.t.ad)+'% · Магический '+formatNumber(100-result.t.ad)+'%</p>'+
+   '<div class="defList">'+group('По порядку покупки',stock)+
+   (same?'':group('По характеристикам',best))+'</div>'+
+   '<div class="defSummary"><strong>'+heading+'</strong>'+
+   (same?'':'<button id="copyDefense" class="action">'+ico('copy')+'Скопировать набор</button>')+'</div>'+
+   '<p class="defNote">Учитываем только здоровье, броню и сопротивление магии. Пассивные и активные эффекты, пробивание, щиты, лечение и чистый урон не учитываются.</p>'+
+   (warnings.length?'<p class="defNote tradeoff">'+warnings.join(' ')+'</p>':'')+
+   '<details class="defNote"><summary>Как устроено сравнение</summary><p>Сначала берём готовые предметы основной сборки по порядку до лимита золота. Для альтернативы доступно ровно столько, сколько ушло на эти предметы. Здесь это '+formatNumber(stock.cost)+' золота. Компоненты не учитываются.</p>'+
+   '<p>Перебираем наборы из 21 защитного предмета и одной из двух пар сапог с учётом несовместимости и свободных ячеек. У поддержки сохраняем предмет задания. Сравниваем наборы с основной сборкой. При равной защите выбираем более дешёвый. Порядок значков альтернативы не задаёт порядок покупки.</p>'+
+   '<p>Эффективное здоровье показывает, сколько урона до снижения защитой выдержит чемпион при указанной смеси урона. Доли урона оценены по профилям соперников. Выигрыш по этому показателю не предсказывает исход боя.</p></details>'
+ if(!same)$('copyDefense').onclick=()=>copyText(C[picks[0]].name+' · Защита по характеристикам, 18-й уровень\nПротивники — '+names(picks.slice(1))+'\n'+best.ids.map(id=>I[id].name).join(', ')+'\n'+formatNumber(best.cost)+' золота · '+formatNumber(best.ehp)+' эфф. здоровья без пассивных и активных эффектов')
+}
+
 function insights(t,ids){
  const {ad,has,count,crit,anti,hard,shield,dive,heavy,auto}=t
  let traits=''
@@ -124,7 +172,6 @@ function why(id,t){
 2517:'Даёт стойкость и ускорение умений, а после участия в убийстве помогает пережить ответный урон.',
 2524:'Замедляйте и обездвиживайте противников, чтобы ускорять союзников рядом с вами.',
 2525:'Помогает выдержать взрывной урон, увеличивая запас здоровья в критический момент.',
-3002:'Позволяет быстрее перемещаться по карте и вести союзников за собой.',
 3003:'Купите «Слезу богини» пораньше. Накопив ману, вы получите «Объятья серафима» и защитный щит.',
 3004:'Начните копить заряды «Слезы богини» при первом возвращении на базу. При полной зарядке предмет превратится в «Мураману».',
 3006:'Увеличивают частоту автоатак, чтобы чаще наносить урон и активировать эффекты при попадании.',
@@ -222,9 +269,10 @@ function why(id,t){
 8010:'Последовательные попадания умениями снижают сопротивление магии цели для всей команды.'
  })[id]
 }
-function detail(id){
- let slot=result.ids.indexOf(id)
- openBox('Покупка '+(slot+1)+' из '+result.ids.length,'<div class="detail"><div class="box">'+icon(id)+'</div><div><h2>'+I[id].name+'</h2>'+price(I[id].price)+'</div></div><div class="traits">'+I[id].stats.map(s=>'<span class="trait">'+s+'</span>').join('')+'</div><h3>Как использовать</h3><div class="notes"><p>'+why(id,result.t)+'</p></div><div class="row" style="margin-top:24px"><button class="btn" data-item="'+result.ids[(slot+result.ids.length-1)%result.ids.length]+'">Назад</button><button class="btn" data-item="'+result.ids[(slot+1)%result.ids.length]+'">Далее '+ico('next')+'</button></div>')
+function detail(id,defense=false){
+ const ids=defense?comparison.best.ids:result.ids
+ let slot=ids.indexOf(id)
+ openBox(defense?'Характеристики предмета':'Покупка '+(slot+1)+' из '+ids.length,'<div class="detail"><div class="box">'+icon(id)+'</div><div><h2>'+I[id].name+'</h2>'+price(I[id].price)+'</div></div><div class="traits">'+I[id].stats.map(s=>'<span class="trait">'+s+'</span>').join('')+'</div><h3>Как использовать</h3><div class="notes"><p>'+why(id,result.t)+'</p></div>'+(defense?'':'<div class="row" style="margin-top:24px"><button class="btn" data-item="'+ids[(slot+ids.length-1)%ids.length]+'">Назад</button><button class="btn" data-item="'+ids[(slot+1)%ids.length]+'">Далее '+ico('next')+'</button></div>'))
 }
 const aliases={Ahri:'ахри',Aatrox:'аатрокс атрокс',Yone:'йоне ене',MonkeyKing:'вуконг wukong',LeeSin:'лисин',MissFortune:'мф mf',JarvanIV:'джарван4 jarvan4',DrMundo:'мундо mundo',MasterYi:'мастерии майстер йи',Nunu:'нуну',Belveth:'бельвет',Kayn:'кейн',Kaisa:'кайса',KSante:'ксанте',TwistedFate:'tf тф',Leblanc:'лебланк',TahmKench:'тамкенч томкенч',Malphite:'малфит',Vayne:'вейн вэйн',Blitzcrank:'блиц',Zed:'зэд',Lux:'лакс'}
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]/g,'')
@@ -254,13 +302,19 @@ function library(){
  openBox('Мои сборки',book.length?book.map(({picks:[me,...foes],role},j)=>'<div class="saved"><button data-open="'+j+'">'+avatar(me)+'<div><b>'+C[me].name+' · '+roles[role]+'</b><p>'+names(foes)+'</p></div></button><button class="btn iconbtn" data-del="'+j+'" aria-label="Удалить сборку">'+ico('trash')+'</button></div>').join(''):'<div class="blank">'+ico('save')+'<h2>Пока нет сохранённых сборок</h2>Нажмите «Сохранить» рядом с готовой сборкой.</div>')
 }
 function help(){
- openBox('Как рассчитывается сборка?','<div class="notes"><p>При первом открытии показан пример за Ари. Нажмите на портрет, чтобы заменить чемпиона. Под своим именем выберите роль. «Сбросить» очищает весь состав.</p><h3>Порядок покупок</h3><p>Заполните все шесть мест. Номера предметов показывают порядок покупки. Нажмите на предмет, чтобы узнать его характеристики и назначение. Для поддержки первой указана награда за задание «Атласа мира». Для нижней линии седьмая покупка доступна после переноса обуви в ячейку задания и входит в общую стоимость.</p><h3>Откуда берутся рекомендации</h3><p>У каждого чемпиона есть базовые предметы, основная роль и профиль угроз. Правила подбора учитывают типичный урон соперников, контроль, лечение, щиты, запас здоровья и автоатаки. Смена роли особенно важна для поддержки. Для необычных ролей основа может остаться прежней.</p><p>Диаграмма показывает примерный баланс физического и магического урона по профилям пяти чемпионов с одинаковым весом. Чистый урон и фактический вклад каждого игрока в матче не учитываются.</p><p>Это ориентир для Ущелья призывателей. Учитывайте, кто из врагов вырвался вперёд и какие предметы уже собраны. Программа не использует статистику побед и не подключается к игре.</p><h3>Данные и сохранение</h3><p>Названия, цены, изображения чемпионов и предметов — Riot Games, <a href="https://developer.riotgames.com/docs/lol#data-dragon" target="_blank" rel="noopener">Data Dragon 16.24.1</a>. Данные встроены в файл и не обновляются автоматически. Сборки хранятся только в этом браузере, если он разрешает локальное хранение.</p><p class="small">RiftBuild — неофициальный фанатский проект. Riot Games не поддерживает и не спонсирует его. League of Legends и связанные материалы принадлежат Riot Games, Inc.</p></div>')
+ openBox('Как рассчитывается сборка?','<div class="notes"><p>При первом открытии показан пример за Ари. Нажмите на портрет, чтобы заменить чемпиона. Под своим именем выберите роль. «Сбросить» очищает весь состав.</p><h3>Порядок покупок</h3><p>Заполните все шесть мест. Номера предметов показывают порядок покупки. Нажмите на предмет, чтобы узнать его характеристики и назначение. Для поддержки первой указана награда за задание «Атласа мира». Для нижней линии седьмая покупка доступна после переноса обуви в ячейку задания и входит в общую стоимость.</p><h3>Сравнение защиты</h3><p>Для танковых сборок доступен дополнительный расчёт эффективного здоровья на 18-м уровне. Выберите бюджет или всю сборку. Нажмите на значок, чтобы посмотреть характеристики. Сохранение относится к основной сборке, альтернативу можно скопировать отдельно.</p><h3>Откуда берутся рекомендации</h3><p>У каждого чемпиона есть базовые предметы, основная роль и профиль угроз. Правила подбора учитывают типичный урон соперников, контроль, лечение, щиты, запас здоровья и автоатаки. Смена роли особенно важна для поддержки. Для необычных ролей основа может остаться прежней.</p><p>Диаграмма показывает примерный баланс физического и магического урона по профилям пяти чемпионов с одинаковым весом. Чистый урон и фактический вклад каждого игрока в матче не учитываются.</p><p>Это ориентир для Ущелья призывателей. Учитывайте, кто из врагов вырвался вперёд и какие предметы уже собраны. Программа не использует статистику побед и не подключается к игре.</p><h3>Данные и сохранение</h3><p>Названия, цены, изображения чемпионов и предметов — Riot Games, <a href="https://developer.riotgames.com/docs/lol#data-dragon" target="_blank" rel="noopener">Data Dragon 16.24.1</a>. Данные встроены в файл и не обновляются автоматически. Сборки хранятся только в этом браузере, если он разрешает локальное хранение.</p><p class="small">RiftBuild — неофициальный фанатский проект. Riot Games не поддерживает и не спонсирует его. League of Legends и связанные материалы принадлежат Riot Games, Inc.</p></div>')
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return
  const d=b.dataset
  if('pick'in d)picker(+d.pick)
  else if('remove'in d){picks[+d.remove]=null;render()}
+ else if('budget'in d){
+   defenseBudget=Number(d.budget)
+   renderDefense()
+   $('defense').querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+ }
+ else if('defenseItem'in d)detail(+d.defenseItem,true)
  else if('item'in d)detail(+d.item)
  else if('open'in d){let x=book[+d.open];picks=x.picks.slice();role=x.role;modal.close();render()}
  else if('del'in d){

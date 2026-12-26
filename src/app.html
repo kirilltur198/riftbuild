@@ -196,6 +196,41 @@ h3{font-size:17px;margin:18px 0 8px;color:#f3deb4}
 .total .price{font-size:inherit}
 @media(max-width:720px){.total .price{justify-content:flex-start}.title{gap:20px}.extra{font-size:12px}.extra .price{font-size:12px}.item .price{margin-top:auto}.itemname{margin-bottom:-2px}.foes .name{hyphens:auto}}
 @media(max-width:370px){.ornament{display:none}.stat{gap:3px;font-size:10px}}
+.defense{margin-top:20px}
+.defTitle,.defSummary{gap:14px;flex-wrap:wrap}
+.defSwitch,.defIcons,.defSummary,.defLabel{display:flex;align-items:center}
+.defSwitch{border:1px solid #35445e;border-radius:9px;padding:3px;gap:3px;background:#0b1525}
+.defSwitch button{font-size:14px;line-height:2.25;padding:0 14px;border:1px solid transparent;border-radius:6px;color:#c5d2e7;font-weight:600}
+.defSwitch button:hover{background:#243148}
+.defSwitch button[aria-pressed=true]{background:#e5c181;border-color:#f7d99d;color:#181e29}
+.defIntro,.defNote{font-size:14px;line-height:1.55;color:#b5c3d7}
+.defIntro{margin-top:9px}
+.defList{margin:18px 0 14px;overflow:hidden;border:1px solid #30405a;border-radius:10px;background:#0b1525}
+.defRow{display:grid;grid-template-columns:26% 1fr 22%;gap:12px;padding:16px 20px;align-items:center}
+.defRow+.defRow{border-top:1px solid #30405a;background:#102834}
+.defLabel,.defScore{flex-direction:column;align-items:flex-start;display:flex;gap:4px}
+.defScore{align-items:flex-end;gap:1px}
+.defScore strong{font-size:21px;line-height:1.25;font-variant-numeric:tabular-nums}
+.defScore span{font-size:13px;color:#bcc9dd}
+.defRow+.defRow strong,.defSummary strong{color:#7ee0c3}
+.defIcons{gap:9px;justify-content:center;flex-wrap:wrap}
+.defItem{width:46px;height:46px;padding:2px;border-radius:8px;border:1px solid #9a835e;background:#08111e}
+.defItem:hover{border-color:var(--pale);box-shadow:0 0 10px #d5b27240}
+.defItem img{display:block;width:100%;height:100%;border-radius:5px}
+.defSummary{justify-content:space-between;margin-bottom:10px}
+.defSummary .action{color:var(--pale);font-size:14px}
+.defNote+.defNote{margin-top:8px}.tradeoff{color:#e7cd99}
+.defNote summary{cursor:pointer;color:#c4d6f1;width:fit-content}
+.defNote details p,.defNote p{margin:8px 0}
+@media(max-width:950px){.defRow{padding:14px}.defItem{width:38px;height:38px}.defIcons{gap:5px}.defSwitch button{padding:0 8px}}
+@media(max-width:720px){
+ .defense{margin-top:14px}.defTitle{align-items:stretch;flex-direction:column}
+ .defSwitch{width:100%}.defSwitch button{flex:1;padding:0 3px;white-space:nowrap;font-size:13px}.defSwitch button:last-child{flex:1.5}
+ .defRow{grid-template-columns:1fr auto;gap:10px}.defLabel{font-size:14px}.defScore strong{font-size:17px}
+ .defIcons{grid-column:1/-1;grid-row:2;justify-content:flex-start;gap:5px}.defItem{width:clamp(29px,9vw,44px);height:auto;aspect-ratio:1}
+ .defSummary{gap:8px}.defIntro,.defNote{font-size:13px}
+}
+@media(max-width:380px){.defRow{padding:10px}.defScore span{font-size:11px}.defSwitch button{font-size:12px}}
 </style></head>
 <body>
 <header><nav class="wrap">
@@ -218,5 +253,6 @@ h3{font-size:17px;margin:18px 0 8px;color:#f3deb4}
 <script>
 /*ASSETS*/
 /*LOGIC*/
+/*DEFENSE*/
 /*UI*/
 </script></body></html>
